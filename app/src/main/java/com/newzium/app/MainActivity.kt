@@ -49,11 +49,13 @@ import java.net.URL
 import android.content.Intent
 import android.net.Uri
 
-// ===== AdMob config: TEST units — replace with real NEWZIUM units before Play release =====
+// ===== AdMob config v1.1 TEST build: Google TEST units (real NEWZIUM units limited serving hain,
+// ads visible verify karne ke liye). Play release par real units wapas lagao:
+// BANNER ca-app-pub-7211548122441212/6567842845, SQUARE .../6376271154, INTERSTITIAL .../6599632437 =====
 object AdConfig {
-    const val BANNER = "ca-app-pub-7211548122441212/6567842845"
-    const val SQUARE = "ca-app-pub-7211548122441212/6376271154"
-    const val INTERSTITIAL = "ca-app-pub-7211548122441212/6599632437"
+    const val BANNER = "ca-app-pub-3940256099942544/6300978111"       // TEST banner
+    const val SQUARE = "ca-app-pub-3940256099942544/6300978111"       // TEST square
+    const val INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712" // TEST interstitial
 }
 
 val Navy = Color(0xFF111827); val Red = Color(0xFFD92323); val White = Color.White
@@ -91,9 +93,17 @@ suspend fun fetchPosts(): List<Post> = withContext(Dispatchers.IO) {
     }
 }
 
-fun stripHtml(html: String): List<String> =
-    Html.fromHtml(html.replace(Regex("(?i)</p>|<br[^>]*>|</h[1-6]>|</li>"), "\n\n"), Html.FROM_HTML_MODE_LEGACY)
-        .toString().split(Regex("\n{2,}")).map { it.trim() }.filter { it.length > 2 }
+fun stripHtml(html: String): List<String> {
+    var clean = html
+        .replace(Regex("(?is)<style[^>]*>.*?</style>"), " ")
+        .replace(Regex("(?is)<script[^>]*>.*?</script>"), " ")
+        .replace(Regex("(?is)<!--.*?-->"), " ")
+    // Blogger feed mein kabhi raw CSS text aa jata hai (.post-body>p{...}) — CSS blocks hatao
+    clean = clean.replace(Regex("""[.#@][^{<>]{0,120}\{[^{}]*\}"""), " ")
+    return Html.fromHtml(clean.replace(Regex("(?i)</p>|<br[^>]*>|</h[1-6]>|</li>"), "\n\n"), Html.FROM_HTML_MODE_LEGACY)
+        .toString().split(Regex("\n{2,}")).map { it.trim() }
+        .filter { it.length > 2 && !it.contains("{") && !it.contains("text-align") && !it.startsWith(".") }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -122,9 +132,22 @@ fun YouTubeEmbed(url: String, modifier: Modifier = Modifier) {
             settings.javaScriptEnabled = true; settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
             webChromeClient = WebChromeClient(); webViewClient = WebViewClient()
-            loadUrl(url)
+            // Error 153 fix: real site origin/referrer ke saath iframe load karo
+            val sep = if (url.contains("?")) "&" else "?"
+            val embedUrl = url + sep + "origin=https://newziumnews.blogspot.com&enablejsapi=1"
+            val html = "<html><head><meta name=viewport content='width=device-width,initial-scale=1'></head>" +
+                "<body style='margin:0;background:#000'><iframe width='100%' height='100%' src='" + embedUrl +
+                "' frameborder='0' allow='autoplay; encrypted-media; picture-in-picture' allowfullscreen></iframe></body></html>"
+            loadDataWithBaseURL("https://newziumnews.blogspot.com/", html, "text/html", "UTF-8", null)
+            tag = url
         }
-    }, update = { if (it.url != url) it.loadUrl(url) }, modifier = modifier.fillMaxWidth().aspectRatio(16f / 9f))
+    }, update = { if (it.tag != url) { it.tag = url
+        val sep = if (url.contains("?")) "&" else "?"
+        val embedUrl = url + sep + "origin=https://newziumnews.blogspot.com&enablejsapi=1"
+        val html = "<html><body style='margin:0;background:#000'><iframe width='100%' height='100%' src='" + embedUrl +
+            "' frameborder='0' allow='autoplay; encrypted-media; picture-in-picture' allowfullscreen></iframe></body></html>"
+        it.loadDataWithBaseURL("https://newziumnews.blogspot.com/", html, "text/html", "UTF-8", null) } },
+        modifier = modifier.fillMaxWidth().aspectRatio(16f / 9f))
 }
 
 @Composable
@@ -192,6 +215,31 @@ fun PostCard(post: Post, onClick: () -> Unit) {
         post.image?.let { AsyncImage(it, post.title, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop) }
         Text(post.title, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Navy, modifier = Modifier.padding(top = 6.dp))
         Text("${post.labels.firstOrNull() ?: "News"} • ${post.date}", color = Color.Gray, fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun AppFooter(onCategory: (String) -> Unit) {
+    val ctx = LocalContext.current
+    fun open(path: String) { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://newziumnews.blogspot.com" + path))) }
+    Column(Modifier.fillMaxWidth().background(Navy).padding(16.dp)) {
+        Row { Text("NEW", color = White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Text("Z", color = Red, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Text("IUM", color = White, fontSize = 22.sp, fontWeight = FontWeight.Black) }
+        Text("NEWS WITHOUT BORDERS", color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
+        Spacer(Modifier.height(10.dp))
+        MainCategories.forEach { c -> Text(c, color = White, fontSize = 14.sp,
+            modifier = Modifier.clickable { onCategory(c) }.padding(vertical = 4.dp)) }
+        Spacer(Modifier.height(8.dp))
+        listOf("About Us" to "/p/about-us.html", "Contact Us" to "/p/contact-us.html",
+            "Privacy Policy" to "/p/privacy-policy.html", "Disclaimer" to "/p/disclaimer.html",
+            "Terms & Conditions" to "/p/terms-conditions.html", "Live TV" to "/p/live-tv.html").forEach { (label, path) ->
+            Text(label, color = Color.LightGray, fontSize = 14.sp,
+                modifier = Modifier.clickable { open(path) }.padding(vertical = 4.dp)) }
+        Spacer(Modifier.height(12.dp))
+        HorizontalDivider(color = Color.DarkGray)
+        Text("© 2027 NEWZIUM — Mister Fayyaz", color = White, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        Text("Design by Mr. Fayyaz", color = Color.LightGray, fontSize = 12.sp)
     }
 }
 
@@ -297,11 +345,7 @@ fun App() {
                                 }
                             }
                         }
-                        item { BannerAd(square = true)
-                            Text("Privacy Policy", color = Red, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://newziumnews.blogspot.com/p/privacy-policy.html"))) }.padding(14.dp))
-                            Text("© 2027 NEWZIUM — Mister Fayyaz", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp))
-                            Spacer(Modifier.height(20.dp)) }
+                        item { BannerAd(square = true); AppFooter { c -> categoryFilter = c } }
                     }
                 }
                 1 -> LazyColumn(Modifier.fillMaxSize()) {
@@ -309,7 +353,7 @@ fun App() {
                     items(LiveChannels) { ch ->
                         Text("🔴 ${ch.name}", fontWeight = FontWeight.Bold, color = Navy, modifier = Modifier.padding(14.dp, 8.dp))
                     }
-                    item { BannerAd(square = true) }
+                    item { BannerAd(square = true); AppFooter { tab = 0 } }
                 }
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     item { BreakingTicker(posts); BannerAd()
