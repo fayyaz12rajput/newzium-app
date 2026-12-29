@@ -1,0 +1,1 @@
+<resources><style name="Theme.NEWZIUM" parent="android:Theme.Material.Light.NoActionBar"><item name="android:windowBackground">#FFFFFF</item><item name="android:statusBarColor">#111827</item></style></resources>
