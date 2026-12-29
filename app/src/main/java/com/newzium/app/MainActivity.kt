@@ -7,6 +7,9 @@ import android.text.Html
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
@@ -113,6 +116,38 @@ fun stripHtml(html: String): List<String> {
         .filter { it.length > 2 && !it.contains("{") && !it.contains("text-align") && !it.startsWith(".") }
 }
 
+data class Block(val text: String, val kind: Int) // 0 paragraph, 1 heading, 2 table row
+
+fun decodeText(html: String): String =
+    Html.fromHtml(html.replace(Regex("(?i)<br[^>]*>"), " "), Html.FROM_HTML_MODE_LEGACY).toString()
+        .replace(Regex("\\s+"), " ").trim()
+
+fun parseBlocks(html: String): List<Block> {
+    var clean = html
+        .replace(Regex("(?is)<style[^>]*>.*?</style>"), " ")
+        .replace(Regex("(?is)<script[^>]*>.*?</script>"), " ")
+        .replace(Regex("(?is)<!--.*?-->"), " ")
+    clean = clean.replace(Regex("""[.#@][^{<>]{0,120}\{[^{}]*\}"""), " ")
+    // div/section wrappers hatao taake andar ke p/h/tr blocks milen
+    clean = clean.replace(Regex("(?i)</?(div|section|article|span)[^>]*>"), "\n\n")
+    val blocks = mutableListOf<Block>()
+    val re = Regex("(?is)<(h[1-6]|p|tr|li)[^>]*>(.*?)</\\1>")
+    for (m in re.findAll(clean)) {
+        val tag = m.groupValues[1].lowercase(); val inner = m.groupValues[2]
+        if (tag == "tr") {
+            val cells = Regex("(?is)<t[dh][^>]*>(.*?)</t[dh]>").findAll(inner)
+                .map { decodeText(it.groupValues[1]) }.filter { it.isNotEmpty() }.toList()
+            if (cells.isNotEmpty()) blocks.add(Block(
+                if (cells.size == 2) "${cells[0]}: ${cells[1]}" else cells.joinToString(" | "), 2))
+        } else {
+            val text = decodeText(inner)
+            if (text.length > 2 && !text.contains("{") && !text.contains("text-align"))
+                blocks.add(Block(text, if (tag.startsWith("h")) 1 else 0))
+        }
+    }
+    return if (blocks.size >= 3) blocks else stripHtml(html).map { Block(it, 0) }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -148,29 +183,43 @@ fun BannerAd(square: Boolean = false) {
     }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
 }
 
-@SuppressLint("SetJavaScriptEnabled")
+@SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
 @Composable
-fun YouTubeEmbed(url: String, modifier: Modifier = Modifier) {
+fun YouTubeEmbed(url: String, modifier: Modifier = Modifier, onError: () -> Unit = {}) {
+    val currentOnError by rememberUpdatedState(onError)
+    fun page(u: String): String {
+        val sep = if (u.contains("?")) "&" else "?"
+        val embedUrl = u + sep + "origin=https://newziumnews.blogspot.com&enablejsapi=1"
+        return "<html><head><meta name=viewport content='width=device-width,initial-scale=1'>" +
+            "<style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden}" +
+            "iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}</style></head>" +
+            "<body><iframe src='" + embedUrl + "' allow='autoplay; encrypted-media; picture-in-picture' allowfullscreen></iframe>" +
+            "<script>window.addEventListener('message',function(e){try{var d=JSON.parse(e.data);" +
+            "if(d.event==='onError'||(d.info&&d.info.errorCode))Android.onPlayerError(String(d.info&&d.info.errorCode||''));}catch(x){}});</script>" +
+            "</body></html>"
+    }
     AndroidView(factory = { ctx ->
         WebView(ctx).apply {
-            settings.javaScriptEnabled = true; settings.domStorageEnabled = true
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
-            webChromeClient = WebChromeClient(); webViewClient = WebViewClient()
-            // Error 153 fix: real site origin/referrer ke saath iframe load karo
-            val sep = if (url.contains("?")) "&" else "?"
-            val embedUrl = url + sep + "origin=https://newziumnews.blogspot.com&enablejsapi=1"
-            val html = "<html><head><meta name=viewport content='width=device-width,initial-scale=1'></head>" +
-                "<body style='margin:0;background:#000'><iframe width='100%' height='100%' src='" + embedUrl +
-                "' frameborder='0' allow='autoplay; encrypted-media; picture-in-picture' allowfullscreen></iframe></body></html>"
-            loadDataWithBaseURL("https://newziumnews.blogspot.com/", html, "text/html", "UTF-8", null)
+            settings.loadWithOverviewMode = true
+            settings.useWideViewPort = true
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                    if (request?.isForMainFrame == true) currentOnError()
+                }
+            }
+            addJavascriptInterface(object {
+                @JavascriptInterface fun onPlayerError(code: String) { post { currentOnError() } }
+            }, "Android")
+            loadDataWithBaseURL("https://newziumnews.blogspot.com/", page(url), "text/html", "UTF-8", null)
             tag = url
         }
     }, update = { if (it.tag != url) { it.tag = url
-        val sep = if (url.contains("?")) "&" else "?"
-        val embedUrl = url + sep + "origin=https://newziumnews.blogspot.com&enablejsapi=1"
-        val html = "<html><body style='margin:0;background:#000'><iframe width='100%' height='100%' src='" + embedUrl +
-            "' frameborder='0' allow='autoplay; encrypted-media; picture-in-picture' allowfullscreen></iframe></body></html>"
-        it.loadDataWithBaseURL("https://newziumnews.blogspot.com/", html, "text/html", "UTF-8", null) } },
+        it.loadDataWithBaseURL("https://newziumnews.blogspot.com/", page(url), "text/html", "UTF-8", null) } },
         modifier = modifier.fillMaxWidth().aspectRatio(16f / 9f))
 }
 
@@ -216,18 +265,20 @@ fun CategoriesMarquee(onCategory: (String) -> Unit) {
 fun LiveCard() {
     var idx by remember { mutableIntStateOf(0) }
     var sound by remember { mutableStateOf(false) }
+    var failures by remember { mutableIntStateOf(0) }
     val ch = LiveChannels[idx]
     Column(Modifier.fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black).padding(12.dp)) {
         Text("🔴 NEWZIUM LIVE PLAYER", color = White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         Text("LIVE: ${ch.name} (${idx + 1}/${LiveChannels.size})", color = Color(0xFFFFD54F), fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        YouTubeEmbed("https://www.youtube.com/embed/live_stream?channel=${ch.id}&autoplay=1&mute=${if (sound) 0 else 1}&playsinline=1")
+        YouTubeEmbed("https://www.youtube.com/embed/live_stream?channel=${ch.id}&autoplay=1&mute=${if (sound) 0 else 1}&playsinline=1",
+            onError = { if (failures < LiveChannels.size) { failures++; idx = (idx + 1) % LiveChannels.size } })
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth()) {
             Button(onClick = { sound = !sound }, colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Color.Black),
                 modifier = Modifier.weight(1f)) { Text(if (sound) "🔇 Mute" else "🔊 Sound On") }
             Spacer(Modifier.width(8.dp))
-            Button(onClick = { idx = (idx + 1) % LiveChannels.size }, colors = ButtonDefaults.buttonColors(containerColor = Red),
+            Button(onClick = { failures = 0; idx = (idx + 1) % LiveChannels.size }, colors = ButtonDefaults.buttonColors(containerColor = Red),
                 modifier = Modifier.weight(1f)) { Text("Next Channel ▶") }
         }
     }
@@ -353,10 +404,17 @@ fun App() {
                         current.image?.let { AsyncImage(it, current.title, Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentScale = ContentScale.Crop) }
                         BannerAd()
                     }
-                    val paras = stripHtml(current.contentHtml)
-                    itemsIndexed(paras) { i, p ->
-                        Text(p, fontSize = 12.sp, lineHeight = 20.sp, textAlign = TextAlign.Justify,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+                    val paras = parseBlocks(current.contentHtml)
+                    itemsIndexed(paras) { i, b ->
+                        when (b.kind) {
+                            1 -> Text(b.text, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Black,
+                                color = Navy, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                            2 -> Text(b.text, fontSize = 12.sp, lineHeight = 18.sp, color = Navy,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp)
+                                    .background(Color(0xFFF3F4F6), RoundedCornerShape(6.dp)).padding(10.dp))
+                            else -> Text(b.text, fontSize = 12.sp, lineHeight = 20.sp, textAlign = TextAlign.Justify,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+                        }
                         if (i % 3 == 2) BannerAd()
                         if (i == 4) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { BannerAd(square = true) }
                     }

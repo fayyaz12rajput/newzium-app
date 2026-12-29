@@ -1,7 +1,7 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose") }
 android {
     namespace = "com.newzium.app"; compileSdk = 36
-    defaultConfig { applicationId = "com.newzium.app"; minSdk = 24; targetSdk = 36; versionCode = 3; versionName = "1.2" }
+    defaultConfig { applicationId = "com.newzium.app"; minSdk = 24; targetSdk = 36; versionCode = 4; versionName = "1.3" }
     signingConfigs { create("release") {
         storeFile = file("../signing/newzium-release.keystore")
         storePassword = System.getenv("NEWZIUM_STORE_PASSWORD") ?: project.findProperty("NEWZIUM_STORE_PASSWORD") as? String ?: ""
