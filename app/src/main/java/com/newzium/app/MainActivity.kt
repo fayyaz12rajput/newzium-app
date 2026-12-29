@@ -172,13 +172,12 @@ fun YouTubeEmbed(url: String, modifier: Modifier = Modifier) {
 fun Header(onRefresh: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Navy).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("NEW", color = White, fontSize = 26.sp, fontWeight = FontWeight.Black)
-            Text("Z", color = Red, fontSize = 26.sp, fontWeight = FontWeight.Black)
-            Text("IUM", color = White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+            // Fayyaz ka wordmark (white/red, dark background par visible)
+            Image(painter = painterResource(R.drawable.wordmark), contentDescription = "NEWZIUM — News Without Borders",
+                modifier = Modifier.width(230.dp), contentScale = ContentScale.FillWidth)
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, "Refresh", tint = White) }
         }
-        Text("NEWS WITHOUT BORDERS", color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
     }
 }
 
@@ -241,10 +240,8 @@ fun AppFooter(onCategory: (String) -> Unit) {
     val ctx = LocalContext.current
     fun open(path: String) { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://newziumnews.blogspot.com" + path))) }
     Column(Modifier.fillMaxWidth().background(Navy).padding(16.dp)) {
-        Row { Text("NEW", color = White, fontSize = 22.sp, fontWeight = FontWeight.Black)
-            Text("Z", color = Red, fontSize = 22.sp, fontWeight = FontWeight.Black)
-            Text("IUM", color = White, fontSize = 22.sp, fontWeight = FontWeight.Black) }
-        Text("NEWS WITHOUT BORDERS", color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
+        Image(painter = painterResource(R.drawable.wordmark), contentDescription = "NEWZIUM — News Without Borders",
+            modifier = Modifier.width(250.dp), contentScale = ContentScale.FillWidth)
         Spacer(Modifier.height(10.dp))
         MainCategories.forEach { c -> Text(c, color = White, fontSize = 14.sp,
             modifier = Modifier.clickable { onCategory(c) }.padding(vertical = 4.dp)) }
