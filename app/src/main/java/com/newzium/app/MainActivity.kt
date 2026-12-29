@@ -9,6 +9,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,12 +18,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -169,13 +175,14 @@ fun YouTubeEmbed(url: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Header(onRefresh: () -> Unit) {
+fun Header(onRefresh: () -> Unit, onSearch: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Navy).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Fayyaz ka wordmark (white/red, dark background par visible)
             Image(painter = painterResource(R.drawable.wordmark), contentDescription = "NEWZIUM — News Without Borders",
                 modifier = Modifier.width(230.dp), contentScale = ContentScale.FillWidth)
             Spacer(Modifier.weight(1f))
+            IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Search", tint = White) }
             IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, "Refresh", tint = White) }
         }
     }
@@ -267,6 +274,15 @@ fun App() {
     var error by remember { mutableStateOf<String?>(null) }
     var openPost by remember { mutableStateOf<Post?>(null) }
     var categoryFilter by remember { mutableStateOf<String?>(null) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    val pagerState = rememberPagerState(pageCount = { 3 })
+    LaunchedEffect(pagerState.currentPage) { tab = pagerState.currentPage }
+    fun goTab(t: Int) { openPost = null; scope.launch { pagerState.animateScrollToPage(t) } }
+    BackHandler(enabled = searchOpen || openPost != null || pagerState.currentPage != 0) {
+        when { searchOpen -> { searchOpen = false; searchQuery = "" }
+            openPost != null -> openPost = null
+            else -> goTab(0) } }
     var interstitial by remember { mutableStateOf<InterstitialAd?>(null) }
     var postOpens by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -299,19 +315,33 @@ fun App() {
     }
 
     Scaffold(
-        topBar = { Header { refresh() } },
+        topBar = { Header({ refresh() }) { searchOpen = true } },
         bottomBar = {
             NavigationBar(containerColor = Navy) {
-                NavigationBarItem(tab == 0, { tab = 0; openPost = null }, { Icon(Icons.Filled.Home, "Home") }, label = { Text("Home") },
+                NavigationBarItem(tab == 0, { goTab(0) }, { Icon(Icons.Filled.Home, "Home") }, label = { Text("Home") },
                     colors = NavigationBarItemDefaults.colors(selectedIconColor = Red, unselectedIconColor = White, selectedTextColor = White, unselectedTextColor = Color.LightGray, indicatorColor = Color.DarkGray))
-                NavigationBarItem(tab == 1, { tab = 1; openPost = null }, { Icon(Icons.Filled.LiveTv, "Live") }, label = { Text("Live") },
+                NavigationBarItem(tab == 1, { goTab(1) }, { Icon(Icons.Filled.LiveTv, "Live") }, label = { Text("Live") },
                     colors = NavigationBarItemDefaults.colors(selectedIconColor = Red, unselectedIconColor = White, selectedTextColor = White, unselectedTextColor = Color.LightGray, indicatorColor = Color.DarkGray))
-                NavigationBarItem(tab == 2, { tab = 2; openPost = null }, { Icon(Icons.Filled.SportsSoccer, "Sports") }, label = { Text("Sports") },
+                NavigationBarItem(tab == 2, { goTab(2) }, { Icon(Icons.Filled.SportsSoccer, "Sports") }, label = { Text("Sports") },
                     colors = NavigationBarItemDefaults.colors(selectedIconColor = Red, unselectedIconColor = White, selectedTextColor = White, unselectedTextColor = Color.LightGray, indicatorColor = Color.DarkGray))
             }
         }
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().background(White)) {
+            if (searchOpen) {
+                // Google jaisi search bar
+                OutlinedTextField(value = searchQuery, onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search NEWZIUM news...") },
+                    leadingIcon = { Icon(Icons.Filled.Search, "Search") },
+                    trailingIcon = { IconButton(onClick = { searchOpen = false; searchQuery = "" }) { Icon(Icons.Filled.Close, "Close") } },
+                    singleLine = true, shape = CircleShape,
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Red, unfocusedBorderColor = Color.LightGray),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp))
+                val results = if (searchQuery.isBlank()) posts else posts.filter {
+                    it.title.contains(searchQuery, true) || it.labels.any { l -> l.contains(searchQuery, true) } }
+                if (results.isEmpty()) Text("No results for \"${searchQuery}\"", Modifier.padding(16.dp), color = Color.Gray)
+                LazyColumn(Modifier.fillMaxSize()) { items(results) { post -> PostCard(post) { openWithAd(post) } } }
+            } else {
             val current = openPost
             if (current != null) {
                 // ===== Post screen: justified paragraphs, banner+square ads between paragraphs =====
@@ -332,10 +362,10 @@ fun App() {
                     }
                     item { BannerAd(); Spacer(Modifier.height(20.dp)) }
                 }
-            } else when (tab) {
+            } else HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page -> when (page) {
                 0 -> {
                     BreakingTicker(posts)
-                    CategoriesMarquee { c -> categoryFilter = if (c == "Live TV") null else c; if (c == "Live TV") tab = 1 }
+                    CategoriesMarquee { c -> categoryFilter = if (c == "Live TV") null else c; if (c == "Live TV") goTab(1) }
                     if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Red) }
                     else if (error != null) Column(Modifier.padding(20.dp)) { Text(error!!); Button(onClick = { refresh() }) { Text("Retry") } }
                     else LazyColumn(Modifier.fillMaxSize()) {
@@ -364,11 +394,11 @@ fun App() {
                     }
                 }
                 1 -> LazyColumn(Modifier.fillMaxSize()) {
-                    item { BreakingTicker(posts); CategoriesMarquee { tab = 0 }; BannerAd(); LiveCard(); BannerAd() }
+                    item { BreakingTicker(posts); CategoriesMarquee { goTab(0) }; BannerAd(); LiveCard(); BannerAd() }
                     items(LiveChannels) { ch ->
                         Text("🔴 ${ch.name}", fontWeight = FontWeight.Bold, color = Navy, modifier = Modifier.padding(14.dp, 8.dp))
                     }
-                    item { BannerAd(square = true); AppFooter { tab = 0 } }
+                    item { BannerAd(square = true); AppFooter { goTab(0) } }
                 }
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     item { BreakingTicker(posts); BannerAd()
@@ -389,6 +419,7 @@ fun App() {
                         if (i == 1) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { BannerAd(square = true) }
                     }
                 }
+            } }
             }
         }
     }
