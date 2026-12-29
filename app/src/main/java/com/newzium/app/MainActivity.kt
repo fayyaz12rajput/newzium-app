@@ -9,6 +9,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -31,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -109,7 +111,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MobileAds.initialize(this)
-        setContent { MaterialTheme { App() } }
+        setContent {
+            MaterialTheme {
+                var showSplash by remember { mutableStateOf(true) }
+                LaunchedEffect(Unit) { delay(2000); showSplash = false }
+                if (showSplash) {
+                    // Full-screen splash: Fayyaz ka icon poori screen background, chota icon nahi
+                    Box(Modifier.fillMaxSize().background(White)) {
+                        Image(
+                            painter = painterResource(R.drawable.splash),
+                            contentDescription = "NEWZIUM",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+                } else App()
+            }
+        }
     }
 }
 
