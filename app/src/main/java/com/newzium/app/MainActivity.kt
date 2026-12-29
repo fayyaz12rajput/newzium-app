@@ -278,6 +278,7 @@ fun App() {
     var searchQuery by remember { mutableStateOf("") }
     val pagerState = rememberPagerState(pageCount = { 3 })
     LaunchedEffect(pagerState.currentPage) { tab = pagerState.currentPage }
+    val scope = rememberCoroutineScope()
     fun goTab(t: Int) { openPost = null; scope.launch { pagerState.animateScrollToPage(t) } }
     BackHandler(enabled = searchOpen || openPost != null || pagerState.currentPage != 0) {
         when { searchOpen -> { searchOpen = false; searchQuery = "" }
@@ -285,7 +286,6 @@ fun App() {
             else -> goTab(0) } }
     var interstitial by remember { mutableStateOf<InterstitialAd?>(null) }
     var postOpens by remember { mutableIntStateOf(0) }
-    val scope = rememberCoroutineScope()
 
     fun loadInterstitial() {
         InterstitialAd.load(ctx, AdConfig.INTERSTITIAL, AdRequest.Builder().build(), object : InterstitialAdLoadCallback() {
