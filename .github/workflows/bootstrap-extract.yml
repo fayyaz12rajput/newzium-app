@@ -13,7 +13,11 @@ jobs:
           unzip -o newzium-app-source.zip
           test -d newzium-app
           cp -a newzium-app/. .
-          rm -rf newzium-app newzium-app-source.zip .github/workflows/bootstrap-extract.yml
+          echo '--- build.yml in zip ---'
+          cat .github/workflows/build.yml || true
+          echo '--- end build.yml ---'
+          rm -rf newzium-app newzium-app-source.zip
+          rm -f .github/workflows/build.yml
           ls -la
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
