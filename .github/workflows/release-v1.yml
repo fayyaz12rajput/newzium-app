@@ -1,0 +1,22 @@
+name: Release v1.2
+on: workflow_dispatch
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: newzium-apk
+          run-id: 52517577165
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish release v1.2 with APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eux
+          ls -lh
+          sha256sum *.apk
+          gh release create v1.2 ./*.apk --repo fayyaz12rajput/newzium-app --title "NEWZIUM v1.2" --notes "Debug-signed APK for testing. Play release signing secrets (NEWZIUM_KEYSTORE_BASE64, NEWZIUM_STORE_PASSWORD, NEWZIUM_KEY_PASSWORD) are not set yet."
