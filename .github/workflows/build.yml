@@ -1,5 +1,8 @@
 name: Build NEWZIUM
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths: ['newzium-app-source.zip']
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -7,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract v1.5 source zip if present
+      - name: Extract v1.6 source zip if present
         run: |
           if [ -f newzium-app-source.zip ]; then
             unzip -o newzium-app-source.zip
@@ -15,18 +18,18 @@ jobs:
             rm -rf newzium-app
             grep -rn version app/build.gradle.kts || true
           fi
-          printf 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8\norg.gradle.daemon=false\nandroid.useAndroidX=true\n' >> gradle.properties
+          printf 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8\norg.gradle.daemon=false\nandroid.useAndroidX=true\n' > gradle.properties
           cat gradle.properties
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon -Dorg.gradle.jvmargs=-Xmx4g
       - uses: actions/upload-artifact@v4
         with: { name: newzium-apk, path: app/build/outputs/apk/debug/*.apk }
-      - name: Publish v1.5 release
+      - name: Publish v1.6 release
         if: hashFiles('newzium-app-source.zip') != ''
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5
-          name: NEWZIUM v1.5
-          body: NEWZIUM v1.5 desktop mode WebView app. Install app-debug.apk.
+          tag_name: v1.6
+          name: NEWZIUM v1.6
+          body: NEWZIUM v1.6 banner ads WebView app. Install app-debug.apk.
           files: app/build/outputs/apk/debug/app-debug.apk
