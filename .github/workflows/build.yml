@@ -12,11 +12,14 @@ jobs:
           if [ -f newzium-app-source.zip ]; then
             unzip -o newzium-app-source.zip
             cp -a newzium-app/. .
-            grep -n version app/build.gradle || true
+            rm -rf newzium-app
+            grep -rn version app/build.gradle.kts || true
           fi
+          printf 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8\norg.gradle.daemon=false\nandroid.useAndroidX=true\n' > gradle.properties
+          cat gradle.properties
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
-      - run: chmod +x gradlew && ./gradlew assembleDebug
+      - run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon -Dorg.gradle.jvmargs=-Xmx4g
       - uses: actions/upload-artifact@v4
         with: { name: newzium-apk, path: app/build/outputs/apk/debug/*.apk }
       - name: Publish v1.4 release
